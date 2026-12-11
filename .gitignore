@@ -1,0 +1,16 @@
+# Rust / Tauri build output
+/target
+/gen/schemas
+
+# Bundled at build time (64 MB) - run scripts/fetch-uv.ps1
+/engine/uv.exe
+
+# Python
+__pycache__/
+*.pyc
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+*.log

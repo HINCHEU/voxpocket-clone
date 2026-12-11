@@ -1,0 +1,296 @@
+"""VoxPocket Clone - voice engine.
+
+Runs hidden behind the Rust app. Reads JSON commands (one per line) on stdin and
+writes events on stdout as lines starting with "@@".
+"""
+import os, sys, json, time, re, threading, subprocess, copy, traceback
+
+PROTO = sys.stdout          # protocol channel to the Rust app
+sys.stdout = sys.stderr     # anything libraries print goes to the log instead
+
+import numpy as np
+import soundfile as sf
+
+NOWIN = 0x08000000
+DATA = os.environ.get("VOXPOCKET_DATA") or os.path.dirname(os.path.abspath(__file__))
+TMP = os.path.join(DATA, "temp")
+os.makedirs(TMP, exist_ok=True)
+_lock = threading.Lock()
+
+
+def emit(event, **data):
+    with _lock:
+        PROTO.write("@@" + json.dumps({"event": event, **data}, ensure_ascii=False) + "\n")
+        PROTO.flush()
+
+
+def ffmpeg_exe():
+    try:
+        import imageio_ffmpeg
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception:
+        import shutil
+        return shutil.which("ffmpeg")
+
+
+def peaks(wav, n=160):
+    a = np.abs(np.asarray(wav, dtype=np.float32).reshape(-1))
+    if a.size == 0:
+        return [0.0] * n
+    p = np.array([c.max() if c.size else 0.0 for c in np.array_split(a, n)])
+    m = float(p.max()) or 1.0
+    return [round(float(x) / m, 3) for x in p]
+
+
+def split_script(text, max_chars=150):
+    """Lines -> Khmer sentences -> chunks of at most max_chars."""
+    parts = []
+    for line in text.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        sents = [s.strip() for s in re.split(r"(?<=[។៕!?])\s*", line) if s.strip()]
+        buf = ""
+        for s in sents:
+            if buf and len(buf) + len(s) + 1 > max_chars:
+                parts.append(buf)
+                buf = s
+            else:
+                buf = (buf + " " + s).strip()
+        if buf:
+            parts.append(buf)
+    return parts
+
+
+def safe_name(s):
+    s = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", s).strip() or "voice"
+    return s[:40]
+
+
+def prepare_ref(src, source="file"):
+    """Convert any audio to clean mono 44.1 kHz wav, trim silence, max 10 s, normalise."""
+    ff = ffmpeg_exe()
+    if not ff:
+        raise RuntimeError("Audio converter (ffmpeg) is missing - reinstall the engine in Settings.")
+    raw = os.path.join(TMP, f"conv_{int(time.time() * 1000)}.wav")
+    trim = ("silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.15,areverse,"
+            "silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.15,areverse")
+    r = subprocess.run([ff, "-y", "-loglevel", "error", "-i", src, "-ac", "1", "-ar", "44100", "-af", trim, raw],
+                       capture_output=True, text=True, creationflags=NOWIN)
+    if r.returncode != 0 or not os.path.exists(raw):
+        raise RuntimeError("Couldn't read this audio file. " + (r.stderr or "").strip()[-200:])
+    audio, sr = sf.read(raw, dtype="float32")
+    os.remove(raw)
+    full = len(audio) / sr
+    if full < 0.5:
+        raise RuntimeError("No speech found in this clip - it looks silent.")
+    audio = audio[: int(sr * 10)]
+    peak = float(np.max(np.abs(audio))) or 1.0
+    audio = audio * (0.89 / peak)  # about -1 dBFS
+    out = os.path.join(TMP, f"ref_{int(time.time() * 1000)}.wav")
+    sf.write(out, audio, sr)
+    emit("ref", path=out, duration=round(len(audio) / sr, 1), full_duration=round(full, 1),
+         peaks=peaks(audio), source=source, name=os.path.basename(src) if source == "file" else "Microphone recording")
+
+
+class Recorder:
+    MAX_SECONDS = 10.0
+
+    def __init__(self):
+        self.stream = None
+        self.frames = []
+        self.level = 0.0
+
+    def start(self):
+        import sounddevice as sd
+        if self.stream:
+            return
+        try:
+            dev = sd.query_devices(kind="input")
+        except Exception:
+            raise RuntimeError("No microphone found. Plug one in or check Windows privacy settings.")
+        self.sr = int(dev["default_samplerate"]) or 44100
+        self.frames, self.level, self.t0 = [], 0.0, time.time()
+
+        def cb(indata, frames, t, status):
+            self.frames.append(indata.copy())
+            self.level = float(np.sqrt(np.mean(indata ** 2)))
+
+        self.stream = sd.InputStream(samplerate=self.sr, channels=1, dtype="float32", callback=cb)
+        self.stream.start()
+        emit("rec_started", device=dev.get("name", "Microphone"))
+        threading.Thread(target=self._meter, daemon=True).start()
+
+    def _meter(self):
+        while self.stream:
+            t = time.time() - self.t0
+            emit("rec_level", level=round(min(1.0, self.level * 6), 3), t=round(t, 1))
+            if t >= self.MAX_SECONDS:
+                self.stop()
+                break
+            time.sleep(0.08)
+
+    def stop(self):
+        st, self.stream = self.stream, None
+        if not st:
+            return
+        st.stop()
+        st.close()
+        emit("rec_stopped")
+        if not self.frames:
+            return emit("error", where="record", message="Nothing was recorded.")
+        audio = np.concatenate(self.frames).reshape(-1)
+        raw = os.path.join(TMP, f"rec_{int(time.time() * 1000)}.wav")
+        sf.write(raw, audio, self.sr)
+        try:
+            prepare_ref(raw, source="mic")
+        except Exception as e:
+            emit("error", where="record", message=str(e))
+
+
+class Engine:
+    def __init__(self):
+        self.model = None
+        self.device = "cpu"
+        self.cache = {}
+        self.cancel = False
+        self.busy = False
+
+    def load(self, model_dir, device):
+        t0 = time.time()
+        emit("status", stage="Starting PyTorch…", pct=10)
+        import torch, torchaudio
+
+        def _sf_load(path, *a, **k):  # avoid torchcodec (needs FFmpeg DLLs on Windows)
+            d, sr = sf.read(path, dtype="float32", always_2d=True)
+            return torch.from_numpy(d.T.copy()), sr
+
+        torchaudio.load = _sf_load
+        import voxcpm.model.voxcpm as vm
+        orig_pick = vm.pick_runtime_dtype
+        # CPU has no fast bfloat16: run in float32 without touching the user's model folder.
+        vm.pick_runtime_dtype = lambda dev, cfg: "float32" if dev == "cpu" else orig_pick(dev, cfg)
+
+        if device == "cuda" and not torch.cuda.is_available():
+            emit("notice", message="NVIDIA GPU not available with this engine - using CPU instead.")
+            device = "cpu"
+        if device == "cpu":
+            torch.set_num_threads(max(1, os.cpu_count() // 2 if os.cpu_count() and os.cpu_count() > 4 else os.cpu_count() or 1))
+        emit("status", stage="Loading voice model…", pct=35)
+        from voxcpm import VoxCPM
+        m = VoxCPM(voxcpm_model_path=model_dir, enable_denoiser=False, optimize=False, device=device)
+        tm = m.tts_model
+        orig_bpc = tm.build_prompt_cache
+
+        def cached_bpc(prompt_text, prompt_wav_path, *a, **k):
+            key = (prompt_text, prompt_wav_path, os.path.getmtime(prompt_wav_path))
+            if key not in self.cache:
+                if len(self.cache) >= 6:
+                    self.cache.pop(next(iter(self.cache)))
+                self.cache[key] = orig_bpc(prompt_text=prompt_text, prompt_wav_path=prompt_wav_path, *a, **k)
+            return copy.deepcopy(self.cache[key])
+
+        tm.build_prompt_cache = cached_bpc
+        self.model, self.device = m, device
+        emit("status", stage="Warming up…", pct=90)
+        emit("ready", device=device, torch=torch.__version__, load_seconds=round(time.time() - t0, 1),
+             gpu=(torch.cuda.get_device_name(0) if device == "cuda" else None))
+
+    def generate(self, msg):
+        if self.busy:
+            return emit("error", where="generate", message="Already generating.")
+        self.busy, self.cancel = True, False
+        try:
+            chunks = split_script(msg.get("script", ""))
+            if not chunks:
+                return emit("error", where="generate", message="The script is empty.")
+            ref, ref_text = msg["ref_wav"], msg.get("ref_text", "").strip()
+            if not os.path.exists(ref):
+                return emit("error", where="generate", message="The voice clip file is missing.")
+            cfg = float(msg.get("cfg", 2.0))
+            steps = int(msg.get("steps", 10))
+            out_dir = msg.get("out_dir") or os.path.join(DATA, "outputs")
+            os.makedirs(out_dir, exist_ok=True)
+            sr = getattr(self.model.tts_model, "sample_rate", 44100)
+            gap = np.zeros(int(sr * 0.3), dtype=np.float32)
+            pieces, t0, made = [], time.time(), 0.0
+            for i, text in enumerate(chunks):
+                if self.cancel:
+                    return emit("cancelled")
+                emit("progress", part=i + 1, total=len(chunks), audio=round(made, 1), elapsed=round(time.time() - t0, 1))
+                wav = self.model.generate(text=text, prompt_wav_path=ref, prompt_text=ref_text or None,
+                                          cfg_value=cfg, inference_timesteps=steps)
+                wav = np.asarray(wav, dtype=np.float32).reshape(-1)
+                pieces += [wav, gap]
+                made += len(wav) / sr
+            if self.cancel:
+                return emit("cancelled")
+            audio = np.concatenate(pieces[:-1])
+            stamp = time.strftime("%Y%m%d-%H%M%S")
+            out = os.path.join(out_dir, f"{safe_name(msg.get('voice_name', 'voice'))}_{stamp}.wav")
+            sf.write(out, audio, sr)
+            emit("done", path=out, name=os.path.basename(out), duration=round(len(audio) / sr, 1),
+                 took=round(time.time() - t0, 1), parts=len(chunks), peaks=peaks(audio), job=msg.get("job"))
+        except Exception as e:
+            traceback.print_exc()
+            emit("error", where="generate", message=f"Generation failed: {e}")
+        finally:
+            self.busy = False
+
+    def export(self, src, dest):
+        ff = ffmpeg_exe()
+        args = [ff, "-y", "-loglevel", "error", "-i", src]
+        if dest.lower().endswith(".mp3"):
+            args += ["-codec:a", "libmp3lame", "-b:a", "192k"]
+        r = subprocess.run(args + [dest], capture_output=True, text=True, creationflags=NOWIN)
+        if r.returncode != 0:
+            return emit("error", where="export", message="Export failed: " + (r.stderr or "")[-200:])
+        emit("exported", path=dest)
+
+
+def main():
+    eng, rec = Engine(), Recorder()
+
+    def run(fn, *a, where="engine"):
+        def wrapped():
+            try:
+                fn(*a)
+            except Exception as e:
+                traceback.print_exc()
+                emit("error", where=where, message=str(e))
+        threading.Thread(target=wrapped, daemon=True).start()
+
+    emit("status", stage="Engine started", pct=5)
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            msg = json.loads(line)
+        except Exception:
+            continue
+        cmd = msg.get("cmd")
+        if cmd == "load":
+            run(eng.load, msg["model_dir"], msg.get("device", "cpu"), where="load")
+        elif cmd == "set_ref":
+            run(prepare_ref, msg["path"], where="ref")
+        elif cmd == "record_start":
+            run(rec.start, where="record")
+        elif cmd == "record_stop":
+            run(rec.stop, where="record")
+        elif cmd == "generate":
+            if eng.model is None:
+                emit("error", where="generate", message="The voice model is still loading.")
+            else:
+                threading.Thread(target=eng.generate, args=(msg,), daemon=True).start()
+        elif cmd == "cancel":
+            eng.cancel = True
+            emit("cancelling")
+        elif cmd == "export":
+            run(eng.export, msg["src"], msg["dest"], where="export")
+        elif cmd == "ping":
+            emit("pong", ready=eng.model is not None, busy=eng.busy)
+
+
+if __name__ == "__main__":
+    main()

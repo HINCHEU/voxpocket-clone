@@ -1,0 +1,73 @@
+# VoxPocket Clone
+
+A Windows desktop app for **Khmer voice cloning and text-to-speech** that runs fully offline.
+It's built with **Rust (Tauri 2)** and runs the open
+[VoxPocket-TTS-Khmer](https://huggingface.co/muyleanging/VoxPocket-TTS-Khmer) model (VoxPocket v5, Apache-2.0).
+
+Drop or record a 5–10 second clip of a voice, type what was said, write a Khmer script, and click **Generate**.
+
+## Features
+
+- **First-run setup wizard**: installs Python and PyTorch into the app's own folder using the bundled `uv`, then lets you pick or download the model.
+- **Model folder picker**: point the app at a folder that contains `model.safetensors`, or let it download the model from Hugging Face (3.5 GB).
+- **Voice library**: save cloned voices, then rename, edit or delete them and reuse them anytime.
+- **Microphone recording**: built-in recorder with a level meter that stops automatically at 10 s.
+- **Clip clean-up**: any audio format is accepted; silence is trimmed and the clip is cut to 10 s and normalised.
+- **Emotion styles**: buttons for Happy, Sad, Whisper, Angry, Surprised and News insert a style tag on the current line.
+- **Quality presets**: Fast, Balanced and Best, plus a voice-similarity slider.
+- **Progress and time estimates**: estimates learn this PC's speed; generation can be cancelled between parts.
+- **Result player**: waveform with seeking, **Save WAV / Save MP3**, and Show in folder.
+- **History**: everything generated, searchable, and reusable.
+- **Look and feel**: modern UI with an animated loading screen, light and dark themes, and the **Noto Sans Khmer** font built in.
+- **Device choice**: CPU by default, with optional NVIDIA GPU support.
+
+## How it works
+
+```
+┌──────────────────────────┐   JSON lines    ┌───────────────────────────────┐
+│ Rust / Tauri app         │ ◄─────────────► │ engine/worker.py (hidden)     │
+│ • window + UI (ui/)      │  stdin/stdout   │ • VoxCPM 1.5 (voxcpm package) │
+│ • setup / download tasks │                 │ • prompt cache per voice      │
+│ • voice library, history │                 │ • ffmpeg (imageio-ffmpeg)     │
+└──────────────────────────┘                 └───────────────────────────────┘
+```
+
+- The model only runs in Python (PyTorch). On first launch the app creates a private Python 3.12 environment with the bundled `uv`:
+  `%LOCALAPPDATA%\com.hincheu.voxpocketclone\engine`.
+- On CPU the model runs in float32. The user's model folder is never modified.
+- Voices, history and settings are stored in the same app-data folder. Generated audio goes to `Documents\VoxPocket Clone` by default.
+
+## Project layout
+
+| Path | What |
+|---|---|
+| `src/main.rs` | Rust backend: engine process, setup and download tasks, voices, history, dialogs |
+| `ui/` | Front end: `index.html`, `styles.css`, `app.js`, fonts |
+| `engine/worker.py` | Python voice engine (bundled with the installer) |
+| `engine/uv.exe` | *Not in git.* Run `scripts/fetch-uv.ps1` before building |
+| `scripts/make_icon.py` | Regenerates `icons/icon.ico` and `icons/icon.png` |
+| `tauri.conf.json` | App and NSIS installer config |
+
+## Build
+
+Requirements: Windows 10/11, [Rust](https://rustup.rs) (MSVC toolchain), Visual Studio Build Tools (C++), Node.js (for the Tauri CLI).
+
+```powershell
+# 1. put uv.exe into engine/ (it gets bundled into the installer)
+.\scripts\fetch-uv.ps1
+
+# 2. build the app + NSIS installer
+npx @tauri-apps/cli@2 build
+# -> target\release\bundle\nsis\VoxPocket Clone_<version>_x64-setup.exe
+```
+
+For a quick dev build without the installer: `cargo build --release`.
+
+## Speed
+
+On an Intel i7-10750H (CPU only), Balanced quality takes about 10–12 seconds per second of speech. A saved voice is processed once and cached, which makes short follow-up generations much faster.
+
+## Credits and notes
+
+- Model: [muyleanging/VoxPocket-TTS-Khmer](https://huggingface.co/muyleanging/VoxPocket-TTS-Khmer) by Ing Muyleang, built on [VoxCPM](https://github.com/OpenBMB/VoxCPM).
+- Only clone voices you have permission to use. Don't impersonate real people or make deceptive audio.

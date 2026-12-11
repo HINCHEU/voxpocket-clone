@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>VoxPocket Clone</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5b7cff"/><stop offset="1" stop-color="#a35cff"/></linearGradient>
+    <symbol id="logo" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="url(#lg)"/><g fill="#fff"><rect x="13" y="26" width="5" height="12" rx="2.5"/><rect x="22" y="18" width="5" height="28" rx="2.5"/><rect x="31" y="12" width="5" height="40" rx="2.5"/><rect x="40" y="20" width="5" height="24" rx="2.5"/><rect x="49" y="27" width="5" height="10" rx="2.5"/></g></symbol>
+  </defs>
+</svg>
+
+<!-- ============ SPLASH / LOADING ============ -->
+<section id="splash" class="layer show">
+  <div class="splash-inner">
+    <svg class="splash-logo"><use href="#logo"/></svg>
+    <h1>VoxPocket <span>Clone</span></h1>
+    <div class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <p id="splashStage">Starting…</p>
+    <div class="splash-bar"><i id="splashBar"></i></div>
+    <p class="splash-tip" id="splashTip">Tip: one sentence per line gives the clearest Khmer speech.</p>
+    <div id="splashError" class="splash-error hidden">
+      <p id="splashErrorText"></p>
+      <div class="row center"><button class="btn" id="splashRetry">Try again</button><button class="btn ghost" id="splashSettings">Open settings</button></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ FIRST-RUN WIZARD ============ -->
+<section id="wizard" class="layer">
+  <div class="wiz-card">
+    <div class="wiz-steps"><span data-s="welcome">Welcome</span><span data-s="engine">Voice engine</span><span data-s="model">Model</span><span data-s="finish">Ready</span></div>
+
+    <div class="wiz-page" data-page="welcome">
+      <svg class="wiz-logo"><use href="#logo"/></svg>
+      <h2>Welcome to VoxPocket Clone</h2>
+      <p class="muted">Turn Khmer text into speech in <b>your own voice</b>, running completely offline on this PC.</p>
+      <ul class="feature-list">
+        <li><span>🎙</span>Clone a voice from a 5–10 second clip or record one right here</li>
+        <li><span>📚</span>Save voices to your library and reuse them anytime</li>
+        <li><span>✨</span>Add emotions like happy, sad or whisper to any line</li>
+        <li><span>🔒</span>Private: nothing is uploaded, everything stays on your PC</li>
+      </ul>
+      <p class="muted small">Setup takes two steps: install the voice engine (~1 GB, one time) and choose the model folder (3.5 GB).</p>
+      <div class="row end"><button class="btn primary lg" id="wizStart">Get started →</button></div>
+    </div>
+
+    <div class="wiz-page" data-page="engine">
+      <h2>Install the voice engine</h2>
+      <p class="muted">VoxPocket Clone needs Python and PyTorch to run the model. They're installed into the app's own folder and won't affect anything else on your PC.</p>
+      <label class="check"><input type="checkbox" id="wizGpu"><span>I have an NVIDIA RTX 30-series or newer GPU, so install GPU support <em>(+2.3 GB download)</em></span></label>
+      <div id="engineSteps" class="steps-list"></div>
+      <div class="progress big"><i id="engineBar"></i></div>
+      <pre id="engineLog" class="log"></pre>
+      <p id="engineError" class="error-text hidden"></p>
+      <div class="row end">
+        <button class="btn ghost" id="engineSkip" title="Use when the engine is already installed">Skip</button>
+        <button class="btn" id="engineCancel" disabled>Cancel</button>
+        <button class="btn primary lg" id="engineInstall">Install engine</button>
+      </div>
+    </div>
+
+    <div class="wiz-page" data-page="model">
+      <h2>Choose the voice model</h2>
+      <p class="muted">The model (<b>VoxPocket-TTS-Khmer</b>, 3.5 GB) is downloaded from Hugging Face. Point the app at a folder where you've downloaded it, or let the app download it for you.</p>
+      <div class="choice-grid">
+        <div class="choice" id="choiceExisting">
+          <div class="choice-ico">📁</div>
+          <h3>I already have it</h3>
+          <p class="muted small">Choose the folder that contains <code>model.safetensors</code></p>
+          <button class="btn" id="modelBrowse">Browse…</button>
+        </div>
+        <div class="choice" id="choiceDownload">
+          <div class="choice-ico">⬇️</div>
+          <h3>Download it for me</h3>
+          <p class="muted small">3.5 GB from huggingface.co. You'll pick where to save it.</p>
+          <button class="btn" id="modelDownload">Download…</button>
+        </div>
+      </div>
+      <div id="modelCheck" class="model-check hidden"></div>
+      <div id="dlBox" class="hidden">
+        <div class="row"><b id="dlText">Downloading…</b><span class="grow"></span><span id="dlSpeed" class="muted small"></span></div>
+        <div class="progress big"><i id="dlBar"></i></div>
+        <div class="row end"><button class="btn" id="dlCancel">Cancel download</button></div>
+      </div>
+      <details class="manual">
+        <summary>How to download it manually</summary>
+        <ol>
+          <li>Open <a href="#" id="hfLink">huggingface.co/muyleanging/VoxPocket-TTS-Khmer</a> → <i>Files and versions</i></li>
+          <li>Download <code>model.safetensors</code>, <code>audiovae.pth</code>, <code>config.json</code>, <code>tokenizer.json</code>, <code>tokenizer_config.json</code> and <code>special_tokens_map.json</code> into one folder. You don't need the <code>checkpoints</code> folder.</li>
+          <li>Or with the Hugging Face CLI: <code id="hfCmd">hf download muyleanging/VoxPocket-TTS-Khmer --exclude "checkpoints/*" --local-dir "C:\VoxPocket\model"</code> <button class="btn tiny" id="copyCmd">Copy</button></li>
+        </ol>
+      </details>
+      <div class="row end"><button class="btn primary lg" id="modelNext" disabled>Continue →</button></div>
+    </div>
+
+    <div class="wiz-page" data-page="finish">
+      <div class="big-check">✓</div>
+      <h2>You're all set!</h2>
+      <p class="muted">Everything is installed. The voice model takes about 20–60 seconds to load each time the app starts.</p>
+      <div class="row end"><button class="btn primary lg" id="wizLaunch">Launch VoxPocket Clone</button></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ MAIN APP ============ -->
+<section id="app" class="layer">
+  <aside class="sidebar">
+    <div class="brand"><svg><use href="#logo"/></svg><div><b>VoxPocket</b><span>Clone</span></div></div>
+    <nav>
+      <a data-nav="studio" class="active"><span>🎙</span>Studio</a>
+      <a data-nav="voices"><span>📚</span>Voices <em id="navVoiceCount"></em></a>
+      <a data-nav="history"><span>🕘</span>History <em id="navHistCount"></em></a>
+      <a data-nav="settings"><span>⚙️</span>Settings</a>
+    </nav>
+    <div class="engine-pill" id="enginePill"><i></i><span>Engine</span></div>
+  </aside>
+
+  <main class="content">
+    <!-- STUDIO -->
+    <div class="page active" data-page="studio">
+      <header class="page-head"><div><h1>Studio</h1><p class="muted">Pick a voice, write your script, generate.</p></div></header>
+
+      <div class="card">
+        <div class="card-head"><h2><span class="num">1</span>Voice</h2><span class="muted small" id="voiceHint"></span></div>
+        <div class="voice-strip" id="voiceStrip"></div>
+
+        <!-- new voice panel -->
+        <div id="newVoice" class="new-voice hidden">
+          <div class="tabs"><button class="tab active" data-tab="upload">⬆ Upload clip</button><button class="tab" data-tab="record">🎙 Record</button></div>
+          <div class="tab-body" data-tab="upload">
+            <div id="drop" class="drop">
+              <div class="drop-ico">⇪</div>
+              <div><b>Drop a voice clip here</b> or <u>browse</u></div>
+              <div class="muted small">wav · mp3 · m4a · ogg · flac · 5–10 seconds of clear speech, no music</div>
+            </div>
+          </div>
+          <div class="tab-body hidden" data-tab="record">
+            <div class="rec">
+              <button id="recBtn" class="rec-btn"><span></span></button>
+              <div class="rec-info">
+                <b id="recTitle">Press to record</b>
+                <span class="muted small" id="recSub">Read a sentence naturally for 5–10 seconds. It stops at 10 s.</span>
+                <div class="meter"><i id="recMeter"></i></div>
+              </div>
+              <div class="rec-time" id="recTime">0.0s</div>
+            </div>
+          </div>
+
+          <div id="draft" class="draft hidden">
+            <div class="draft-wave">
+              <button class="play-mini" id="draftPlay">▶</button>
+              <canvas id="draftCanvas" height="46"></canvas>
+              <span class="muted small" id="draftInfo"></span>
+            </div>
+            <label class="field"><span>What is said in this clip? <em>(exact words, important for quality)</em></span>
+              <textarea id="draftText" rows="2" class="km" placeholder="សរសេរពាក្យដែលបាននិយាយក្នុងឃ្លីប…"></textarea></label>
+            <div class="row">
+              <label class="field grow"><span>Voice name</span><input id="draftName" placeholder="e.g. My voice"></label>
+              <button class="btn primary" id="draftSave">💾 Save to library</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- selected saved voice -->
+        <div id="voiceInfo" class="voice-info hidden">
+          <button class="play-mini" id="voicePlay">▶</button>
+          <canvas id="voiceCanvas" height="40"></canvas>
+          <div class="voice-meta"><b id="voiceName"></b><span class="km small muted" id="voiceText"></span></div>
+          <button class="btn ghost tiny" id="voiceEdit">Edit</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2><span class="num">2</span>Script</h2>
+          <div class="chips" id="chips">
+            <button data-style="happy and cheerful tone">😊 Happy</button>
+            <button data-style="sad and gentle tone">😢 Sad</button>
+            <button data-style="whisper">🤫 Whisper</button>
+            <button data-style="angry and upset tone">😠 Angry</button>
+            <button data-style="surprised tone">😲 Surprised</button>
+            <button data-style="calm news reader tone">📰 News</button>
+          </div>
+        </div>
+        <textarea id="script" class="km script" rows="7" placeholder="សរសេរអត្ថបទដែលអ្នកចង់ឲ្យនិយាយ…&#10;Write one sentence per line for the clearest result."></textarea>
+        <div class="row script-foot">
+          <span class="muted small" id="scriptStats">0 characters</span>
+          <span class="grow"></span>
+          <div class="seg" id="qualitySeg">
+            <button data-q="fast">⚡ Fast</button><button data-q="balanced">Balanced</button><button data-q="best">✨ Best</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card gen-card">
+        <div class="gen-row">
+          <button class="btn primary xl" id="genBtn"><span class="gen-ico">✦</span><span id="genLabel">Generate</span></button>
+          <div class="gen-status">
+            <div class="row"><b id="genTitle">Ready when you are</b><span class="grow"></span><span class="muted small" id="genTime"></span></div>
+            <div class="progress"><i id="genBar"></i></div>
+            <span class="muted small" id="genSub">Ctrl + Enter to generate</span>
+          </div>
+          <button class="btn ghost hidden" id="cancelBtn">Cancel</button>
+        </div>
+      </div>
+
+      <div class="card result hidden" id="resultCard">
+        <div class="card-head"><h2>🎧 Result</h2><span class="muted small" id="resultMeta"></span></div>
+        <div class="player">
+          <button class="play-big" id="resPlay">▶</button>
+          <div class="wave-wrap"><canvas id="resCanvas" height="70"></canvas><div class="times"><span id="resCur">0:00</span><span id="resDur">0:00</span></div></div>
+        </div>
+        <div class="row wrap">
+          <button class="btn" id="resWav">⬇ Save WAV</button>
+          <button class="btn" id="resMp3">⬇ Save MP3</button>
+          <button class="btn ghost" id="resShow">📂 Show in folder</button>
+          <span class="grow"></span>
+          <button class="btn ghost" id="resAgain">↻ Generate again</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- VOICES -->
+    <div class="page" data-page="voices">
+      <header class="page-head"><div><h1>Voice library</h1><p class="muted">Your saved voices. Click a voice to use it in the Studio.</p></div><button class="btn primary" id="voicesNew">＋ New voice</button></header>
+      <div class="grid" id="voiceGrid"></div>
+      <div class="empty hidden" id="voicesEmpty"><div>📭</div><p>No saved voices yet.</p><button class="btn primary" id="voicesEmptyNew">Create your first voice</button></div>
+    </div>
+
+    <!-- HISTORY -->
+    <div class="page" data-page="history">
+      <header class="page-head"><div><h1>History</h1><p class="muted">Everything you've generated.</p></div><input class="search" id="histSearch" placeholder="Search text or voice…"></header>
+      <div class="hist-list" id="histList"></div>
+      <div class="empty hidden" id="histEmpty"><div>🎵</div><p>Nothing generated yet.</p></div>
+    </div>
+
+    <!-- SETTINGS -->
+    <div class="page" data-page="settings">
+      <header class="page-head"><div><h1>Settings</h1><p class="muted" id="verText"></p></div></header>
+      <div class="card settings">
+        <h3>Model</h3>
+        <div class="set-row"><div><b>Model folder</b><span class="muted small path" id="setModel"></span><span id="setModelOk" class="small"></span></div><button class="btn" id="setModelBtn">Change…</button></div>
+        <div class="set-row"><div><b>Download model again</b><span class="muted small">Download VoxPocket-TTS-Khmer into a folder you choose</span></div><button class="btn ghost" id="setModelDl">Download…</button></div>
+      </div>
+      <div class="card settings">
+        <h3>Output</h3>
+        <div class="set-row"><div><b>Save generated audio to</b><span class="muted small path" id="setOut"></span></div><div class="row"><button class="btn ghost" id="setOutOpen">Open</button><button class="btn" id="setOutBtn">Change…</button></div></div>
+        <div class="set-row"><div><b>Default quality</b><span class="muted small">Fast = 6 steps · Balanced = 10 · Best = 16 (slower)</span></div>
+          <div class="seg" id="setQuality"><button data-q="fast">Fast</button><button data-q="balanced">Balanced</button><button data-q="best">Best</button></div></div>
+        <div class="set-row"><div><b>Voice similarity</b><span class="muted small">Higher follows the clip more closely; too high can sound strained</span></div>
+          <div class="row"><input type="range" id="setSim" min="1.2" max="3.2" step="0.1"><span id="setSimVal" class="mono"></span></div></div>
+      </div>
+      <div class="card settings">
+        <h3>Engine</h3>
+        <div class="set-row"><div><b>Status</b><span class="muted small" id="setEngine"></span></div><button class="btn" id="setRestart">Restart engine</button></div>
+        <div class="set-row"><div><b>Run on</b><span class="muted small">CPU works everywhere. GPU needs an NVIDIA card and the GPU engine.</span></div>
+          <div class="seg" id="setDevice"><button data-d="cpu">CPU</button><button data-d="cuda">NVIDIA GPU</button></div></div>
+        <div class="set-row"><div><b>Reinstall engine</b><span class="muted small">Repair the installation, or switch between CPU and GPU versions</span></div><button class="btn ghost" id="setReinstall">Reinstall…</button></div>
+      </div>
+      <div class="card settings">
+        <h3>Appearance</h3>
+        <div class="set-row"><div><b>Theme</b></div><div class="seg" id="setTheme"><button data-t="auto">Auto</button><button data-t="light">Light</button><button data-t="dark">Dark</button></div></div>
+        <div class="set-row"><div><b>App data</b><span class="muted small path" id="setData"></span></div><button class="btn ghost" id="setDataOpen">Open</button></div>
+      </div>
+    </div>
+  </main>
+</section>
+
+<!-- modal + toasts -->
+<div id="modal" class="modal hidden"><div class="modal-card"><h3 id="modalTitle"></h3><div id="modalBody"></div><div class="row end" id="modalBtns"></div></div></div>
+<div id="dragOverlay" class="drag-overlay hidden"><div>Drop your voice clip</div></div>
+<div id="toasts"></div>
+<audio id="audio" preload="auto"></audio>
+<script src="app.js"></script>
+</body>
+</html>
