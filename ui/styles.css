@@ -118,6 +118,8 @@ code { font-family: var(--f-mono); font-size: 11px; background: var(--c); border
 .sub-box, .wave-box { background: var(--c); border: 1px solid var(--outline-var); border-radius: var(--r-md); padding: var(--g-md); display: flex; flex-direction: column; gap: var(--g-sm); }
 .wave-box.row { flex-direction: row; align-items: center; gap: var(--g-md); }
 .wave-box canvas { flex: 1; min-width: 0; width: 100%; display: block; cursor: pointer; }
+#resCanvas, #clipCanvas { height: 64px; max-height: 64px; } #inspCanvas { height: 40px; max-height: 40px; } #voiceCanvas { height: 36px; max-height: 36px; }
+canvas { flex-shrink: 0; }
 .times { display: flex; justify-content: space-between; }
 .badge { display: inline-flex; align-items: center; gap: var(--g-xs); padding: var(--g-xs) var(--g-md); border-radius: 999px; font: 500 12px/16px var(--f-body);
   background: var(--sc); color: var(--on-sc); white-space: nowrap; flex: none; }

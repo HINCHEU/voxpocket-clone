@@ -82,8 +82,14 @@ function avatarHTML(v, cls = "av") { return `<div class="${cls}" style="backgrou
 function drawWave(canvas, peaks, progress = 0) {
   if (!canvas || !peaks) return;
   const dpr = window.devicePixelRatio || 1;
-  const w = canvas.clientWidth || 300, h = canvas.clientHeight || +canvas.getAttribute("height") || 48;
-  canvas.width = w * dpr; canvas.height = h * dpr;
+  // Fixed display height from the markup (height="64" etc.). Never read it back from the canvas:
+  // with Windows display scaling (dpr > 1) that made the canvas grow on every redraw.
+  if (!canvas.dataset.h) canvas.dataset.h = canvas.getAttribute("height") || "48";
+  const h = +canvas.dataset.h;
+  canvas.style.height = h + "px";
+  canvas.style.width = "100%";
+  const w = canvas.clientWidth || 300;
+  canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
   const ctx = canvas.getContext("2d");
   ctx.scale(dpr, dpr);
   const n = Math.max(24, Math.floor(w / 6));
