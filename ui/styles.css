@@ -185,7 +185,7 @@ nav a.active .ms { color: var(--primary); font-variation-settings: "FILL" 1, "wg
 
 /* ===== Lists (voices, history) ===== */
 .list { display: flex; flex-direction: column; gap: var(--g-sm); overflow-y: auto; min-height: 0; margin-right: -6px; padding-right: 6px; }
-.list-card .list { max-height: 260px; } .list-card.tall .list { max-height: none; flex: 1; }
+.list-card .list { max-height: 330px; } .list-card.tall .list { max-height: none; flex: 1; }
 .item { display: flex; align-items: center; justify-content: space-between; gap: var(--g-md); padding: var(--g-md); border-radius: var(--r-md);
   background: var(--c); border: 1px solid var(--outline-var); cursor: pointer; transition: background var(--t-state), border-color var(--t-state); animation: enter 180ms both; }
 .item:hover { background: var(--c-high); } .item.sel { border-color: var(--primary); }
@@ -319,3 +319,7 @@ nav a.active .ms { color: var(--primary); font-variation-settings: "FILL" 1, "wg
 @keyframes recring { 0% { box-shadow: 0 0 0 0 rgba(255,90,110,.6); } 100% { box-shadow: 0 0 0 14px rgba(255,90,110,0); } }
 @keyframes slideIn { from { opacity: 0; transform: translateX(30px); } }
 @keyframes slideOut { to { opacity: 0; transform: translateX(30px); } }
+
+.list-label { padding: var(--g-sm) var(--g-xs) 0; }
+.vchip.demo .av { opacity: .9; }
+.field:disabled { opacity: .7; cursor: default; }

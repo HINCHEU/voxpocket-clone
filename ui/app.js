@@ -239,11 +239,11 @@ function renderStudio() {
   $("voiceChips").classList.toggle("hidden", !has);
   $("voiceSel").classList.toggle("hidden", !has);
   $("voiceChips").innerHTML = S.voices.map((v) =>
-    `<div class="vchip ${v.id === S.studioVoice ? "sel" : ""}" data-id="${v.id}" title="${esc(v.ref_text || "")}">${avatarHTML(v)}<span class="t-label-lg">${esc(v.name)}</span></div>`).join("");
+    `<div class="vchip ${v.id === S.studioVoice ? "sel" : ""} ${v.builtin ? "demo" : ""}" data-id="${v.id}" title="${esc(v.ref_text || "")}">${avatarHTML(v)}<span class="t-label-lg">${esc(v.name)}</span>${v.builtin ? '<span class="mono muted">demo</span>' : ""}</div>`).join("");
   $$(".vchip").forEach((c) => (c.onclick = () => { S.studioVoice = c.dataset.id; S.settings.last_voice = c.dataset.id; saveSettings(); renderStudio(); }));
   const v = S.voices.find((x) => x.id === S.studioVoice);
   if (v) {
-    $("voiceMeta").textContent = `${v.duration}s · ${LANG[v.language] || "Khmer"}${v.ref_text ? "" : " · no transcript"}`;
+    $("voiceMeta").textContent = `${v.duration}s · ${LANG[v.language] || "Khmer"}${v.builtin ? " · demo" : v.ref_text ? "" : " · no transcript"}`;
     requestAnimationFrame(() => drawWave($("voiceCanvas"), v.peaks));
   }
   renderResult();
@@ -370,13 +370,15 @@ async function saveAs(path, kind) {
 /* ================= VOICES ================= */
 function renderVoiceList() {
   counts();
-  $("voiceCountLbl").textContent = `${S.voices.length} profile${S.voices.length === 1 ? "" : "s"}`;
+  const own = S.voices.filter((v) => !v.builtin).length, demo = S.voices.length - own;
+  $("voiceCountLbl").textContent = `${own} profile${own === 1 ? "" : "s"}${demo ? ` · ${demo} demo` : ""}`;
   const list = $("voiceList");
   if (!S.voices.length) { list.innerHTML = `<div class="empty-inline"><span class="ms">info</span><div><span class="t-body-sm muted">No saved voices yet. Add a reference clip below.</span></div></div>`; return; }
-  list.innerHTML = S.voices.map((v, i) => `
+  let firstDemo = true;
+  list.innerHTML = S.voices.map((v, i) => (v.builtin && firstDemo && !(firstDemo = false) ? `<div class="list-label mono muted">Demo voices · from the official VoxPocket demo</div>` : "") + `
     <div class="item ${S.insp?.mode === "voice" && S.insp.id === v.id ? "sel" : ""}" data-id="${v.id}" style="animation-delay:${i * 25}ms">
       <div class="l">${avatarHTML(v)}<div class="txt"><span class="t-label-lg">${esc(v.name)}</span><span class="t-body-sm muted">${v.duration}s clip · ${LANG[v.language] || "Khmer"}</span></div></div>
-      ${v.id === S.studioVoice ? '<span class="badge ok sm">Selected</span>' : v.ref_text ? "" : '<span class="badge warn sm">No transcript</span>'}
+      ${v.id === S.studioVoice ? '<span class="badge ok sm">Selected</span>' : v.builtin ? '<span class="badge dim sm">Demo</span>' : v.ref_text ? "" : '<span class="badge warn sm">No transcript</span>'}
     </div>`).join("");
   $$(".item", list).forEach((el) => (el.onclick = () => openVoice(el.dataset.id)));
 }
@@ -395,14 +397,17 @@ function renderInspector() {
   if (v) {
     $("inspAv").outerHTML = avatarHTML(v, "av lg").replace('class="av lg"', 'class="av lg" id="inspAv"');
     $("inspName").textContent = v.name;
-    $("inspMeta").textContent = `${v.duration}s · 44.1 kHz mono · added ${dateStr(v.created)}`;
+    $("inspMeta").textContent = v.builtin ? `${v.duration}s · built-in demo voice · Apache-2.0` : `${v.duration}s · 44.1 kHz mono · added ${dateStr(v.created)}`;
     setBadge(v.ref_text);
+    if (v.builtin) { $("inspBadge").className = "badge ok"; $("inspBadge").title = ""; $("inspBadge").innerHTML = `<span class="ms fill">verified</span>Demo voice`; }
+    ["inspNameIn", "inspLang", "inspText"].forEach((id) => ($(id).disabled = !!v.builtin));
+    $("inspDelete").classList.toggle("hidden", !!v.builtin);
+    $("inspSave").classList.toggle("hidden", !!v.builtin);
     $("inspNameIn").value = v.name;
     $("inspLang").value = v.language || "km";
     $("inspText").value = v.ref_text || "";
     $("inspDur").textContent = fmt(v.duration);
     $("inspDeleteLbl").textContent = "Delete voice";
-    $("inspSave").classList.remove("hidden");
     $("inspUse").innerHTML = '<span class="ms">mic</span>Use in Studio';
     requestAnimationFrame(() => drawWave($("inspCanvas"), v.peaks));
   } else {
@@ -412,6 +417,8 @@ function renderInspector() {
     setBadge($("inspText").value.trim(), true);
     if (!$("inspNameIn").value) $("inspNameIn").value = `Voice ${S.voices.length + 1}`;
     $("inspDur").textContent = fmt(d.duration);
+    ["inspNameIn", "inspLang", "inspText"].forEach((id) => ($(id).disabled = false));
+    $("inspDelete").classList.remove("hidden");
     $("inspDeleteLbl").textContent = "Discard";
     $("inspSave").classList.add("hidden");
     $("inspUse").innerHTML = '<span class="ms">save</span>Save voice';

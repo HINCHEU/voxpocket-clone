@@ -10,6 +10,7 @@ Drop or record a 5–10 second clip of a voice, type what was said, write a Khme
 
 - **First-run setup wizard**: installs Python and PyTorch into the app's own folder using the bundled `uv`, then lets you pick or download the model.
 - **Model folder picker**: point the app at a folder that contains `model.safetensors`, or let it download the model from Hugging Face (3.5 GB).
+- **Built-in demo voices**: Woman 1, Woman 2 and Man 1 from the official [VoxPocket demo](https://huggingface.co/spaces/muyleanging/VoxPocket-TTS-Demo) (Apache-2.0), ready to use with no clip of your own.
 - **Voice library**: a list of saved voices beside an inspector (waveform player, name, language, reference transcript); rename, edit, delete, or use a voice in the Studio.
 - **Microphone recording**: built-in recorder with a level meter that stops automatically at 10 s.
 - **Clip clean-up**: any audio format is accepted; silence is trimmed and the clip is cut to 10 s and normalised.
@@ -55,6 +56,7 @@ Requirements: Windows 10/11, [Rust](https://rustup.rs) (MSVC toolchain), Visual 
 ```powershell
 # 1. put uv.exe into engine/ (it gets bundled into the installer)
 .\scripts\fetch-uv.ps1
+# (demo voices are already in engine/demo_voices; to refresh them: python scripts/fetch_demo_voices.py)
 
 # 2. build the app + NSIS installer
 npx @tauri-apps/cli@2 build
@@ -69,5 +71,7 @@ On an Intel i7-10750H (CPU only), Balanced quality takes about 10–12 seconds p
 
 ## Credits and notes
 
+- Demo voices (`engine/demo_voices`): from [muyleanging/VoxPocket-TTS-Demo](https://huggingface.co/spaces/muyleanging/VoxPocket-TTS-Demo), Apache-2.0. Style phrases follow that demo.
+- Tone tags work best with short (5–8 s), exactly transcribed reference clips. In testing, a 9.2 s clip made the model read the tag aloud, while the 6.4 s demo clip applied it as a tone.
 - Model: [muyleanging/VoxPocket-TTS-Khmer](https://huggingface.co/muyleanging/VoxPocket-TTS-Khmer) by Ing Muyleang, built on [VoxCPM](https://github.com/OpenBMB/VoxCPM).
 - Only clone voices you have permission to use. Don't impersonate real people or make deceptive audio.

@@ -497,6 +497,17 @@ fn list_voices(s: State<'_, AppState>) -> Vec<Value> {
         }
     }
     out.sort_by(|a, b| b["created"].as_u64().cmp(&a["created"].as_u64()));
+    // built-in demo voices (from the official VoxPocket demo, Apache-2.0), listed after the user's own
+    if let Ok(rd) = fs::read_dir(s.resources.join("engine").join("demo_voices")) {
+        let mut demos: Vec<Value> = rd.flatten().filter_map(|e| {
+            let mut v = read_json(&e.path().join("voice.json"))?;
+            v["wav"] = json!(e.path().join("ref.wav"));
+            v["builtin"] = json!(true);
+            Some(v)
+        }).collect();
+        demos.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
+        out.extend(demos);
+    }
     out
 }
 
@@ -514,6 +525,9 @@ fn save_voice(name: String, ref_text: String, language: String, temp_path: Strin
 
 #[tauri::command]
 fn update_voice(id: String, name: String, ref_text: String, language: String, s: State<'_, AppState>) -> Result<(), String> {
+    if id.starts_with("demo-") {
+        return Err("Demo voices can't be edited".into());
+    }
     let p = voices_dir(&s).join(&id).join("voice.json");
     let mut v = read_json(&p).ok_or("Voice not found")?;
     v["name"] = json!(name);
@@ -524,7 +538,7 @@ fn update_voice(id: String, name: String, ref_text: String, language: String, s:
 
 #[tauri::command]
 fn delete_voice(id: String, s: State<'_, AppState>) -> Result<(), String> {
-    if id.is_empty() || id.contains(['/', '\\', '.']) {
+    if id.is_empty() || id.starts_with("demo-") || id.contains(['/', '\\', '.']) {
         return Err("bad id".into());
     }
     fs::remove_dir_all(voices_dir(&s).join(id)).map_err(|e| e.to_string())
