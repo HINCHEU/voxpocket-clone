@@ -140,7 +140,7 @@
               <span class="mono muted" id="voiceMeta"></span>
             </div>
             <div class="empty-inline hidden" id="voiceEmpty">
-              <span class="ms">person_add</span><div><span class="t-label-lg">No voices yet</span><span class="t-body-sm muted">Add a 5–10 s reference clip to create your first voice.</span></div>
+              <span class="ms">person_add</span><div><span class="t-label-lg">No voices yet</span><span class="t-body-sm muted">Add a 5–8 s reference clip to create your first voice.</span></div>
               <button class="btn primary sm" id="voiceEmptyBtn">Create voice</button>
             </div>
           </section>
@@ -148,14 +148,16 @@
           <section class="card grow-card">
             <header class="card-head"><h2 class="t-title">Script</h2>
               <div class="chips" id="chips">
-                <button data-style="happy smiling tone">😊 Happy</button>
-                <button data-style="sad low and slow tone">😢 Sad</button>
+                <button data-style="happy, smiling tone">😊 Happy</button>
+                <button data-style="sad, low and slow tone">😢 Sad</button>
                 <button data-style="whispering quietly">🤫 Whisper</button>
-                <button data-style="angry and upset tone">😠 Angry</button>
-                <button data-style="surprised and amazed tone">😲 Surprised</button>
-                <button data-style="excited and energetic">🤩 Excited</button>
-                <button data-style="calm slow and steady">😌 Calm</button>
-                <button data-style="serious news-reader tone">📰 News</button>
+                <button data-style="calm, slow and steady">😌 Calm</button>
+                <button data-style="warm and friendly tone">🤗 Friendly</button>
+                <button data-style="soft and gentle tone">🌸 Soft</button>
+                <button data-style="serious and clear news-reader tone">📰 News</button>
+                <button data-style="excited and energetic" title="Khmer text only for now">🤩 Excited</button>
+                <button data-style="angry and upset tone" title="Khmer text only for now">😠 Angry</button>
+                <button data-style="surprised and amazed tone" title="Khmer text only for now">😲 Surprised</button>
                 <button data-style="" title="Remove the style from this line">✕</button>
               </div>
             </header>
@@ -215,7 +217,7 @@
           </section>
 
           <section class="card grow-card" id="captureCard">
-            <header class="card-head"><h2 class="t-title">Add reference clip</h2><span class="t-body-sm muted">5–10 s recommended</span></header>
+            <header class="card-head"><h2 class="t-title">Add reference clip</h2><span class="t-body-sm muted">5–8 s recommended</span></header>
             <div class="drop" id="drop">
               <div class="drop-ico"><span class="ms">upload_file</span></div>
               <p class="t-label-lg">Drop a voice clip here</p>
@@ -223,7 +225,7 @@
             </div>
             <div class="rec hidden" id="recBox">
               <div class="rec-dot"></div>
-              <div class="rec-info"><span class="t-label-lg" id="recTitle">Recording…</span><span class="t-body-sm muted" id="recSub">Read a sentence naturally. Stops at 10 s.</span><div class="meter"><i id="recMeter"></i></div></div>
+              <div class="rec-info"><span class="t-label-lg" id="recTitle">Recording…</span><span class="t-body-sm muted" id="recSub">Read one sentence naturally. Stops at 8 s.</span><div class="meter"><i id="recMeter"></i></div></div>
               <span class="rec-time mono" id="recTime">0.0s</span>
             </div>
             <footer class="split-2">

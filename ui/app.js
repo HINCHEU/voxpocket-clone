@@ -408,7 +408,7 @@ function renderInspector() {
   } else {
     $("inspAv").outerHTML = `<div class="av lg" id="inspAv" style="background:var(--sc);color:var(--primary)"><span class="ms">add</span></div>`;
     $("inspName").textContent = "New voice";
-    $("inspMeta").textContent = `${d.duration}s · ${d.source === "mic" ? "microphone" : esc(d.name)}${d.full_duration > 10.05 ? ` · first 10 s of ${d.full_duration}s` : ""}`;
+    $("inspMeta").textContent = `${d.duration}s · ${d.source === "mic" ? "microphone" : esc(d.name)}${d.full_duration > 9.05 ? ` · first 9 s of ${d.full_duration}s` : ""}`;
     setBadge($("inspText").value.trim(), true);
     if (!$("inspNameIn").value) $("inspNameIn").value = `Voice ${S.voices.length + 1}`;
     $("inspDur").textContent = fmt(d.duration);
@@ -420,6 +420,9 @@ function renderInspector() {
 }
 function setBadge(hasText, draft = false) {
   const b = $("inspBadge");
+  const dur = draft ? S.draft?.duration : S.voices.find((x) => x.id === S.insp?.id)?.duration;
+  if (hasText && dur > 8.05) { b.className = "badge warn"; b.title = "Clips longer than 8 s often make the model read tone tags aloud. Re-record a 5–8 s sentence for tones."; b.innerHTML = `<span class="ms">timer</span>Long clip: tones may not work`; return; }
+  b.title = "";
   if (hasText) { b.className = "badge ok"; b.innerHTML = `<span class="ms fill">verified</span>${draft ? "Ready to save" : "Ready for cloning"}`; }
   else { b.className = "badge warn"; b.innerHTML = `<span class="ms">edit_note</span>Needs transcript`; }
 }

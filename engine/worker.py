@@ -44,8 +44,48 @@ def peaks(wav, n=160):
 
 STYLE_RE = re.compile(r"^\s*[\(（]([^()（）]{2,120})[\)）]\s*")
 
+# The exact style phrases the model was fine-tuned on (same wording as the official
+# VoxPocket demo). Anything else in brackets risks being read aloud as words.
+STYLES = {
+    "happy": "happy, smiling tone",
+    "sad": "sad, low and slow tone",
+    "excited": "excited and energetic",
+    "calm": "calm, slow and steady",
+    "whisper": "whispering quietly",
+    "angry": "angry and upset tone",
+    "surprised": "surprised and amazed tone",
+    "news": "serious and clear news-reader tone",
+    "friendly": "warm and friendly tone",
+    "soft": "soft and gentle tone",
+}
+KHMER_ONLY_STYLES = {STYLES["excited"], STYLES["angry"], STYLES["surprised"]}
+_CANON = {re.sub(r"[^a-z]", "", v): v for v in STYLES.values()}
+_KHMER = re.compile(r"[ក-៿]")
 
-def split_script(text, max_chars=150):
+
+def canonical_style(raw):
+    """Map '(Happy)', '(happy smiling tone)', '(sad and gentle tone)' ... to a trained phrase.
+    Unknown text (e.g. a voice description) is kept as written."""
+    key = re.sub(r"[^a-z]", "", raw.lower())
+    if key in _CANON:
+        return _CANON[key]
+    if key in STYLES:
+        return STYLES[key]
+    for word, phrase in STYLES.items():   # short / older wording that starts with the style word
+        if key.startswith(word) and len(key) <= len(word) + 25 and ("tone" in raw.lower() or len(key) <= len(word) + 2):
+            return phrase
+    if key.startswith("whisper"):
+        return STYLES["whisper"]
+    return raw.strip()
+
+
+def tidy_text(s):
+    """Remove spaces between Khmer words (the model reads Khmer without word spaces)."""
+    s = re.sub(r"\s+", " ", s).strip()
+    return re.sub(r"(?<=[ក-៿])\s+(?=[ក-៿])", "", s)
+
+
+def split_script(text, max_chars=110):
     """Lines -> Khmer sentences -> chunks of at most max_chars.
 
     A style tag at the start of a line, e.g. "(sad low and slow tone) ...", is applied to
@@ -60,10 +100,16 @@ def split_script(text, max_chars=150):
         style = ""
         m = STYLE_RE.match(line)
         if m:
-            style = "(" + m.group(1).strip() + ")"
+            phrase = canonical_style(m.group(1))
             line = line[m.end():].strip()
             if not line:
                 continue
+            # like the official demo: these tones are read aloud on English-only text, so skip them there
+            if phrase in KHMER_ONLY_STYLES and not _KHMER.search(line):
+                emit("notice", message=f"“{phrase}” works only with Khmer text for now, so that line was read in a plain tone.")
+            else:
+                style = "(" + phrase + ")"
+        line = tidy_text(line)
         before = len(parts)
         sents = [s.strip() for s in re.split(r"(?<=[។៕!?])\s*", line) if s.strip()]
         buf = ""
@@ -111,7 +157,7 @@ def prepare_ref(src, source="file"):
     full = len(audio) / sr
     if full < 0.5:
         raise RuntimeError("No speech found in this clip - it looks silent.")
-    audio = audio[: int(sr * 10)]
+    audio = audio[: int(sr * 9)]  # the model was trained on short prompts (<= 9 s)
     peak = float(np.max(np.abs(audio))) or 1.0
     if peak > 0.89 or CLIP_OPTS["normalize"]:
         audio = audio * (min(1.0, 0.89 / peak) if CLIP_OPTS["normalize"] else 0.89 / peak)  # never clip
@@ -122,7 +168,7 @@ def prepare_ref(src, source="file"):
 
 
 class Recorder:
-    MAX_SECONDS = 10.0
+    MAX_SECONDS = 8.0
 
     def __init__(self):
         self.stream = None
@@ -244,7 +290,10 @@ class Engine:
             sr = getattr(self.model.tts_model, "sample_rate", 44100)
             gap = np.zeros(int(sr * 0.3), dtype=np.float32)
             pieces, t0, made = [], time.time(), 0.0
+            import torch
+            seed = int(msg.get("seed", 0))
             for i, text in enumerate(chunks):
+                torch.manual_seed(seed + i)  # same text -> same take (change the seed for a different one)
                 if self.cancel:
                     return emit("cancelled")
                 emit("progress", part=i + 1, total=len(chunks), audio=round(made, 1), elapsed=round(time.time() - t0, 1))
