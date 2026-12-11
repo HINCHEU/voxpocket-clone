@@ -266,7 +266,8 @@ function insertStyle(style) {
   const ls = val.lastIndexOf("\n", pos - 1) + 1;
   let le = val.indexOf("\n", pos); if (le < 0) le = val.length;
   const line = val.slice(ls, le).replace(/^\s*\([^)]*\)\s*/, "");
-  const nl = `(${style}) ${line}`;
+  // the model was trained on "(style)text": no space between the tag and the text
+  const nl = style ? `(${style})${line}` : line;
   ta.value = val.slice(0, ls) + nl + val.slice(le);
   ta.focus();
   ta.selectionStart = ta.selectionEnd = ls + nl.length;
@@ -288,6 +289,9 @@ async function generate() {
   if (!v.ref_text) { toast(`“${v.name}” has no transcript. Add the clip's words on the Voices page.`, "err", 6000); openVoice(v.id); goto("voices"); return; }
   const script = $("script").value.trim();
   if (!script) { toast("Write the script you want spoken.", "err"); $("script").focus(); return; }
+  // tones on English-only lines are often read aloud as words (known model limitation)
+  const engStyled = script.split("\n").filter((l) => /^\s*\([^)]*\)/.test(l) && !/[ក-៿]/.test(l.replace(/^\s*\([^)]*\)/, "")));
+  if (engStyled.length) toast("Tones work best on Khmer text. On English-only lines the model may read the tag aloud.", "", 6500);
   const est = Math.max(8, scriptStats().wait);
   S.busy = true;
   S.job = { id: "h" + Date.now(), voice: v, script, est, t0: Date.now(), quality: S.quality };

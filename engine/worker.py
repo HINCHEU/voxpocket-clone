@@ -42,13 +42,29 @@ def peaks(wav, n=160):
     return [round(float(x) / m, 3) for x in p]
 
 
+STYLE_RE = re.compile(r"^\s*[\(（]([^()（）]{2,120})[\)）]\s*")
+
+
 def split_script(text, max_chars=150):
-    """Lines -> Khmer sentences -> chunks of at most max_chars."""
+    """Lines -> Khmer sentences -> chunks of at most max_chars.
+
+    A style tag at the start of a line, e.g. "(sad low and slow tone) ...", is applied to
+    every chunk of that line, written the way the model was trained: "(style)text" with
+    no space between the bracket and the text.
+    """
     parts = []
     for line in text.splitlines():
         line = line.strip()
         if not line:
             continue
+        style = ""
+        m = STYLE_RE.match(line)
+        if m:
+            style = "(" + m.group(1).strip() + ")"
+            line = line[m.end():].strip()
+            if not line:
+                continue
+        before = len(parts)
         sents = [s.strip() for s in re.split(r"(?<=[។៕!?])\s*", line) if s.strip()]
         buf = ""
         for s in sents:
@@ -59,6 +75,9 @@ def split_script(text, max_chars=150):
                 buf = (buf + " " + s).strip()
         if buf:
             parts.append(buf)
+        if style:
+            for i in range(before, len(parts)):
+                parts[i] = style + parts[i]
     return parts
 
 
