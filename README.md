@@ -10,16 +10,16 @@ Drop or record a 5–10 second clip of a voice, type what was said, write a Khme
 
 - **First-run setup wizard**: installs Python and PyTorch into the app's own folder using the bundled `uv`, then lets you pick or download the model.
 - **Model folder picker**: point the app at a folder that contains `model.safetensors`, or let it download the model from Hugging Face (3.5 GB).
-- **Voice library**: save cloned voices, then rename, edit or delete them and reuse them anytime.
+- **Voice library**: a list of saved voices beside an inspector (waveform player, name, language, reference transcript); rename, edit, delete, or use a voice in the Studio.
 - **Microphone recording**: built-in recorder with a level meter that stops automatically at 10 s.
 - **Clip clean-up**: any audio format is accepted; silence is trimmed and the clip is cut to 10 s and normalised.
 - **Emotion styles**: buttons for Happy, Sad, Whisper, Angry, Surprised and News insert a style tag on the current line.
 - **Quality presets**: Fast, Balanced and Best, plus a voice-similarity slider.
 - **Progress and time estimates**: estimates learn this PC's speed; generation can be cancelled between parts.
 - **Result player**: waveform with seeking, **Save WAV / Save MP3**, and Show in folder.
-- **History**: everything generated, searchable, and reusable.
-- **Look and feel**: modern UI with an animated loading screen, light and dark themes, and the **Noto Sans Khmer** font built in.
-- **Device choice**: CPU by default, with optional NVIDIA GPU support.
+- **History**: a list of everything generated beside a preview panel for the selected clip; search, export, reopen in the Studio, or clear.
+- **Settings**: device (CPU or NVIDIA GPU), CPU threads, default quality, output format (WAV or MP3), sample rate (44.1 or 24 kHz), export folder, default voice language, loudness normalisation (−16 LUFS), silence trimming, and clip cache clean-up.
+- **Look and feel**: a dark interface (based on a Google Stitch design) with an animated loading screen. Fonts are Space Grotesk, Geist, Space Mono and **Noto Sans Khmer**, with Material Symbols icons, all bundled for offline use.
 
 ## How it works
 

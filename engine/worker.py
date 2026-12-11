@@ -67,15 +67,23 @@ def safe_name(s):
     return s[:40]
 
 
+CLIP_OPTS = {"normalize": True, "trim": True}
+
+
 def prepare_ref(src, source="file"):
     """Convert any audio to clean mono 44.1 kHz wav, trim silence, max 10 s, normalise."""
     ff = ffmpeg_exe()
     if not ff:
         raise RuntimeError("Audio converter (ffmpeg) is missing - reinstall the engine in Settings.")
     raw = os.path.join(TMP, f"conv_{int(time.time() * 1000)}.wav")
-    trim = ("silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.15,areverse,"
-            "silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.15,areverse")
-    r = subprocess.run([ff, "-y", "-loglevel", "error", "-i", src, "-ac", "1", "-ar", "44100", "-af", trim, raw],
+    filters = []
+    if CLIP_OPTS["trim"]:
+        filters.append("silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.15,areverse,"
+                       "silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.15,areverse")
+    if CLIP_OPTS["normalize"]:
+        filters.append("loudnorm=I=-16:TP=-1.5:LRA=11")
+    af = ["-af", ",".join(filters)] if filters else []
+    r = subprocess.run([ff, "-y", "-loglevel", "error", "-i", src, "-ac", "1", "-ar", "44100", *af, raw],
                        capture_output=True, text=True, creationflags=NOWIN)
     if r.returncode != 0 or not os.path.exists(raw):
         raise RuntimeError("Couldn't read this audio file. " + (r.stderr or "").strip()[-200:])
@@ -86,7 +94,8 @@ def prepare_ref(src, source="file"):
         raise RuntimeError("No speech found in this clip - it looks silent.")
     audio = audio[: int(sr * 10)]
     peak = float(np.max(np.abs(audio))) or 1.0
-    audio = audio * (0.89 / peak)  # about -1 dBFS
+    if peak > 0.89 or CLIP_OPTS["normalize"]:
+        audio = audio * (min(1.0, 0.89 / peak) if CLIP_OPTS["normalize"] else 0.89 / peak)  # never clip
     out = os.path.join(TMP, f"ref_{int(time.time() * 1000)}.wav")
     sf.write(out, audio, sr)
     emit("ref", path=out, duration=round(len(audio) / sr, 1), full_duration=round(full, 1),
@@ -156,7 +165,7 @@ class Engine:
         self.cancel = False
         self.busy = False
 
-    def load(self, model_dir, device):
+    def load(self, model_dir, device, threads=0):
         t0 = time.time()
         emit("status", stage="Starting PyTorch…", pct=10)
         import torch, torchaudio
@@ -175,7 +184,9 @@ class Engine:
             emit("notice", message="NVIDIA GPU not available with this engine - using CPU instead.")
             device = "cpu"
         if device == "cpu":
-            torch.set_num_threads(max(1, os.cpu_count() // 2 if os.cpu_count() and os.cpu_count() > 4 else os.cpu_count() or 1))
+            n = os.cpu_count() or 2
+            torch.set_num_threads(int(threads) if threads and int(threads) > 0 else max(1, n // 2 if n > 4 else n))
+        self.threads = torch.get_num_threads()
         emit("status", stage="Loading voice model…", pct=35)
         from voxcpm import VoxCPM
         m = VoxCPM(voxcpm_model_path=model_dir, enable_denoiser=False, optimize=False, device=device)
@@ -194,7 +205,7 @@ class Engine:
         self.model, self.device = m, device
         emit("status", stage="Warming up…", pct=90)
         emit("ready", device=device, torch=torch.__version__, load_seconds=round(time.time() - t0, 1),
-             gpu=(torch.cuda.get_device_name(0) if device == "cuda" else None))
+             gpu=(torch.cuda.get_device_name(0) if device == "cuda" else None), threads=self.threads)
 
     def generate(self, msg):
         if self.busy:
@@ -229,6 +240,22 @@ class Engine:
             stamp = time.strftime("%Y%m%d-%H%M%S")
             out = os.path.join(out_dir, f"{safe_name(msg.get('voice_name', 'voice'))}_{stamp}.wav")
             sf.write(out, audio, sr)
+            # optional resample / MP3 according to the output settings
+            want_sr = int(msg.get("sample_rate") or sr)
+            fmt = (msg.get("format") or "wav").lower()
+            if want_sr != sr or fmt == "mp3":
+                ff = ffmpeg_exe()
+                final = out[:-4] + (".mp3" if fmt == "mp3" else "_r.wav")
+                args = [ff, "-y", "-loglevel", "error", "-i", out, "-ar", str(want_sr)]
+                if fmt == "mp3":
+                    args += ["-codec:a", "libmp3lame", "-b:a", "192k"]
+                r = subprocess.run(args + [final], capture_output=True, text=True, creationflags=NOWIN)
+                if r.returncode == 0:
+                    os.remove(out)
+                    if fmt != "mp3":
+                        os.replace(final, out)
+                        final = out
+                    out = final
             emit("done", path=out, name=os.path.basename(out), duration=round(len(audio) / sr, 1),
                  took=round(time.time() - t0, 1), parts=len(chunks), peaks=peaks(audio), job=msg.get("job"))
         except Exception as e:
@@ -271,7 +298,12 @@ def main():
             continue
         cmd = msg.get("cmd")
         if cmd == "load":
-            run(eng.load, msg["model_dir"], msg.get("device", "cpu"), where="load")
+            CLIP_OPTS["normalize"] = bool(msg.get("normalize", True))
+            CLIP_OPTS["trim"] = bool(msg.get("trim", True))
+            run(eng.load, msg["model_dir"], msg.get("device", "cpu"), msg.get("threads", 0), where="load")
+        elif cmd == "options":
+            CLIP_OPTS["normalize"] = bool(msg.get("normalize", CLIP_OPTS["normalize"]))
+            CLIP_OPTS["trim"] = bool(msg.get("trim", CLIP_OPTS["trim"]))
         elif cmd == "set_ref":
             run(prepare_ref, msg["path"], where="ref")
         elif cmd == "record_start":

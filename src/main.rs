@@ -34,6 +34,12 @@ struct Settings {
     last_voice: String,
     speed_factor: f64,
     python_override: String,
+    threads: u32,
+    format: String,
+    sample_rate: u32,
+    normalize: bool,
+    trim: bool,
+    default_lang: String,
 }
 
 impl Default for Settings {
@@ -48,6 +54,12 @@ impl Default for Settings {
             last_voice: String::new(),
             speed_factor: 12.0,
             python_override: String::new(),
+            threads: 0,
+            format: "wav".into(),
+            sample_rate: 44100,
+            normalize: true,
+            trim: true,
+            default_lang: "km".into(),
         }
     }
 }
@@ -149,6 +161,7 @@ fn get_state(s: State<'_, AppState>) -> Value {
         "model": validate(&set.model_dir),
         "version": env!("CARGO_PKG_VERSION"),
         "repo": MODEL_REPO,
+        "cpu_count": thread::available_parallelism().map(|n| n.get()).unwrap_or(4),
     })
 }
 
@@ -452,7 +465,7 @@ fn start_engine(app: AppHandle, s: State<'_, AppState>) -> Result<(), String> {
     });
 
     let mut stdin = child.stdin.take().ok_or("no stdin")?;
-    writeln!(stdin, "{}", json!({ "cmd": "load", "model_dir": set.model_dir, "device": set.device })).map_err(|e| e.to_string())?;
+    writeln!(stdin, "{}", json!({ "cmd": "load", "model_dir": set.model_dir, "device": set.device, "threads": set.threads, "normalize": set.normalize, "trim": set.trim })).map_err(|e| e.to_string())?;
     stdin.flush().map_err(|e| e.to_string())?;
     *s.worker_in.lock().unwrap() = Some(stdin);
     *s.worker.lock().unwrap() = Some(child);
@@ -488,23 +501,24 @@ fn list_voices(s: State<'_, AppState>) -> Vec<Value> {
 }
 
 #[tauri::command]
-fn save_voice(name: String, ref_text: String, temp_path: String, duration: f64, peaks: Value, color: String, s: State<'_, AppState>) -> Result<Value, String> {
+fn save_voice(name: String, ref_text: String, language: String, temp_path: String, duration: f64, peaks: Value, color: String, s: State<'_, AppState>) -> Result<Value, String> {
     let id = format!("v{}", now_ms());
     let dir = voices_dir(&s).join(&id);
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     fs::copy(&temp_path, dir.join("ref.wav")).map_err(|e| format!("Could not save the clip: {e}"))?;
-    let mut v = json!({ "id": id, "name": name, "ref_text": ref_text, "duration": duration, "peaks": peaks, "color": color, "created": now_ms() as u64 });
+    let mut v = json!({ "id": id, "name": name, "ref_text": ref_text, "duration": duration, "peaks": peaks, "color": color, "language": language, "created": now_ms() as u64 });
     write_json(&dir.join("voice.json"), &v)?;
     v["wav"] = json!(dir.join("ref.wav"));
     Ok(v)
 }
 
 #[tauri::command]
-fn update_voice(id: String, name: String, ref_text: String, s: State<'_, AppState>) -> Result<(), String> {
+fn update_voice(id: String, name: String, ref_text: String, language: String, s: State<'_, AppState>) -> Result<(), String> {
     let p = voices_dir(&s).join(&id).join("voice.json");
     let mut v = read_json(&p).ok_or("Voice not found")?;
     v["name"] = json!(name);
     v["ref_text"] = json!(ref_text);
+    v["language"] = json!(language);
     write_json(&p, &v)
 }
 
@@ -552,6 +566,34 @@ fn delete_history(id: String, delete_file: bool, s: State<'_, AppState>) -> Resu
     write_json(&p, &json!(list))
 }
 
+#[tauri::command]
+fn clear_history(delete_files: bool, s: State<'_, AppState>) -> Result<(), String> {
+    let p = history_path(&s);
+    if delete_files {
+        for e in read_json(&p).and_then(|v| v.as_array().cloned()).unwrap_or_default() {
+            let _ = fs::remove_file(e["path"].as_str().unwrap_or(""));
+        }
+    }
+    write_json(&p, &json!([]))
+}
+
+#[tauri::command]
+fn cache_info(s: State<'_, AppState>) -> Value {
+    json!({ "temp_bytes": dir_size(&s.data.join("temp")), "engine_bytes": dir_size(&s.engine_dir()) })
+}
+
+#[tauri::command]
+fn clear_cache(s: State<'_, AppState>) -> Result<u64, String> {
+    let dir = s.data.join("temp");
+    let before = dir_size(&dir);
+    if let Ok(rd) = fs::read_dir(&dir) {
+        for e in rd.flatten() {
+            let _ = fs::remove_file(e.path());
+        }
+    }
+    Ok(before.saturating_sub(dir_size(&dir)))
+}
+
 fn resolve_resources(app: &AppHandle) -> PathBuf {
     let candidates = [
         app.path().resource_dir().ok(),
@@ -597,7 +639,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             get_state, save_settings, validate_model, pick_folder, pick_audio, pick_save, copy_file, reveal,
             open_dir, open_url, cancel_task, install_engine, download_model, start_engine, send, list_voices,
-            save_voice, update_voice, delete_voice, list_history, add_history, delete_history
+            save_voice, update_voice, delete_voice, list_history, add_history, delete_history, clear_history, cache_info, clear_cache
         ])
         .build(tauri::generate_context!())
         .expect("error while building app")
