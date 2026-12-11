@@ -4,6 +4,10 @@ A Windows desktop app for **Khmer voice cloning and text-to-speech** that runs f
 It's built with **Rust (Tauri 2)** and runs the open
 [VoxPocket-TTS-Khmer](https://huggingface.co/muyleanging/VoxPocket-TTS-Khmer) model (VoxPocket v5, Apache-2.0).
 
+**🌐 Website: [hincheu.github.io/voxpocket-clone](https://hincheu.github.io/voxpocket-clone/) · ⬇️ [Download for Windows](https://github.com/HINCHEU/voxpocket-clone/releases/latest/download/VoxPocket-Clone-x64-setup.exe)**
+
+![VoxPocket Clone Studio](docs/assets/studio.png)
+
 Drop or record a 5–10 second clip of a voice, type what was said, write a Khmer script, and click **Generate**.
 
 ## Features
