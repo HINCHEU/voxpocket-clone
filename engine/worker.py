@@ -58,6 +58,8 @@ STYLES = {
     "friendly": "warm and friendly tone",
     "soft": "soft and gentle tone",
 }
+TAG_RE = re.compile(r"[\(（]([^()（）]{2,120})[\)）]")
+TRAINED = set(STYLES.values())
 KHMER_ONLY_STYLES = {STYLES["excited"], STYLES["angry"], STYLES["surprised"]}
 _CANON = {re.sub(r"[^a-z]", "", v): v for v in STYLES.values()}
 _KHMER = re.compile(r"[ក-៿]")
@@ -92,17 +94,23 @@ def split_script(text, max_chars=110):
     every chunk of that line, written the way the model was trained: "(style)text" with
     no space between the bracket and the text.
     """
-    parts = []
+    # a known tone tag mid-line starts a new piece in that tone; other brackets stay as text
+    text = TAG_RE.sub(lambda m: "\n" + m.group(0) if canonical_style(m.group(1)) in TRAINED else m.group(0), text)
+    parts, pending = [], ""
     for line in text.splitlines():
         line = line.strip()
         if not line:
             continue
+        if pending and not STYLE_RE.match(line):
+            line = pending + line
+        pending = ""
         style = ""
         m = STYLE_RE.match(line)
         if m:
             phrase = canonical_style(m.group(1))
             line = line[m.end():].strip()
             if not line:
+                pending = m.group(0).strip()  # a tag alone on its line applies to the next line
                 continue
             # like the official demo: these tones are read aloud on English-only text, so skip them there
             if phrase in KHMER_ONLY_STYLES and not _KHMER.search(line):

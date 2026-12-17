@@ -296,7 +296,8 @@ async function generate() {
   const script = $("script").value.trim();
   if (!script) { toast("Write the script you want spoken.", "err"); $("script").focus(); return; }
   // tones on English-only lines are often read aloud as words (known model limitation)
-  const engStyled = script.split("\n").filter((l) => /^\s*\([^)]*\)/.test(l) && !/[ក-៿]/.test(l.replace(/^\s*\([^)]*\)/, "")));
+  // a tag alone on its line applies to the next line (same as the engine)
+  const engStyled = script.replace(/^(\s*\([^)]*\))\s*\n\s*(?![\s(])/gm, "$1").split("\n").filter((l) => { const rest = l.replace(/^\s*\([^)]*\)/, "").trim(); return rest !== l.trim() && rest && !/[ក-៿]/.test(rest); });
   if (engStyled.length) toast("Tones work best on Khmer text. On English-only lines the model may read the tag aloud.", "", 6500);
   const est = Math.max(8, scriptStats().wait);
   S.busy = true;
